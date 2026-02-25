@@ -1,0 +1,41 @@
+name: TOPIX急落シグナル検出
+
+on:
+  schedule:
+    # 毎営業日 16:00 JST (= 07:00 UTC) に実行
+    # 東京市場クローズ (15:30 JST) の30分後
+    - cron: "0 7 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      force_notify:
+        description: "強制通知（シグナル未発動でも LINE に送信）"
+        type: boolean
+        default: false
+
+jobs:
+  detect-signal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: リポジトリをチェックアウト
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 セットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: 依存パッケージのインストール
+        run: pip install -r requirements.txt
+
+      - name: シグナル検出・通知実行
+        run: |
+          ARGS=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.force_notify }}" = "true" ]; then
+            ARGS="--force-notify"
+          fi
+          python topix_signal.py $ARGS
+        env:
+          LINE_NOTIFY_TOKEN: ${{ secrets.LINE_NOTIFY_TOKEN }}
