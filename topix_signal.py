@@ -3,7 +3,7 @@
 TOPIX急落シグナル検出スクリプト
 
 TOPIX構成銘柄を対象に、直近5営業日の高値から安値への下落率が
--15%以上の銘柄比率を計算し、20%以上でLINE Notifyへ通知する。
+-15%以上の銘柄比率を計算し、20%以上でDiscord Webhookへ通知する。
 """
 
 import os
@@ -15,20 +15,21 @@ from datetime import date
 import pandas as pd
 import requests
 import yfinance as yf
+from dotenv import load_dotenv
+
+load_dotenv()
 
 
 # ─── 定数 ───────────────────────────────────────────────
 DRAWDOWN_THRESHOLD = -0.15   # 急落判定: 高値から安値が -15% 以上
 SIGNAL_THRESHOLD   = 0.20    # シグナル発動: 急落銘柄が全体の 20% 以上
 LOOKBACK_PERIOD    = "5d"    # 直近5営業日
-MAX_TICKERS        = 400     # ウエイト上位銘柄数（yfinance負荷軽減）
+MAX_TICKERS        = 800     # ウエイト上位銘柄数（yfinance負荷軽減）
 
 # JPX TOPIX構成銘柄リスト (Excel)
 JPX_TOPIX_URL = (
       "https://www.jpx.co.jp/automation/markets/indices/topix/files/topixweight_j.csv"
 )
-
-LINE_NOTIFY_URL = "https://notify-api.line.me/api/notify"
 
 
 # ─── TOPIX銘柄リスト取得 ──────────────────────────────────
@@ -176,25 +177,24 @@ def calculate_signal(tickers: list[str], price_data: pd.DataFrame) -> dict:
     }
 
 
-# ─── LINE Notify 通知 ─────────────────────────────────────
-def send_line_notify(message: str) -> None:
-    """LINE Notifyにメッセージを送信する。"""
-    token = os.environ.get("LINE_NOTIFY_TOKEN", "")
-    if not token:
-        print("[WARN] LINE_NOTIFY_TOKEN が設定されていません。通知をスキップします。")
+# ─── Discord Webhook 通知 ────────────────────────────────
+def send_discord(message: str) -> None:
+    """Discord Webhookにメッセージを送信する。"""
+    url = os.environ.get("DISCORD_WEBHOOK_URL", "")
+    if not url:
+        print("[WARN] DISCORD_WEBHOOK_URL が設定されていません。通知をスキップします。")
         return
 
     try:
         resp = requests.post(
-            LINE_NOTIFY_URL,
-            headers={"Authorization": f"Bearer {token}"},
-            data={"message": message},
+            url,
+            json={"content": message},
             timeout=10,
         )
         resp.raise_for_status()
-        print("LINE Notify 送信完了")
+        print("Discord 通知送信完了")
     except requests.RequestException as e:
-        print(f"[ERROR] LINE Notify 送信失敗: {e}", file=sys.stderr)
+        print(f"[ERROR] Discord 通知送信失敗: {e}", file=sys.stderr)
 
 
 def build_message(result: dict, today: date) -> str:
@@ -216,11 +216,6 @@ def build_message(result: dict, today: date) -> str:
 # ─── エントリーポイント ───────────────────────────────────
 def main():
     parser = argparse.ArgumentParser(description="TOPIX急落シグナル検出")
-    parser.add_argument(
-        "--force-notify",
-        action="store_true",
-        help="シグナル未発動でもLINE通知を強制送信（テスト用）",
-    )
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -251,13 +246,10 @@ def main():
     print(f"急落銘柄数 : {result['flagged']:,}（{pct:.1f}%）")
     print(f"シグナル   : {'点灯 🔴' if result['signal'] else '消灯 🟢'}")
 
-    # 通知判定
-    if result["signal"] or args.force_notify:
-        message = build_message(result, today)
-        print(f"\n送信メッセージ:{message}")
-        send_line_notify(message)
-    else:
-        print("\nシグナル未発動のため通知なし")
+    # 通知（シグナル有無に関わらず常に送信）
+    message = build_message(result, today)
+    print(f"\n送信メッセージ:{message}")
+    send_discord(message)
 
     # シグナル点灯時は exit code 0、未発動も 0（GitHub Actionsでfailにしない）
 

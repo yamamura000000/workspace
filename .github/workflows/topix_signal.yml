@@ -6,11 +6,6 @@ on:
     # 東京市場クローズ (15:30 JST) の30分後
     - cron: "0 7 * * 1-5"
   workflow_dispatch:
-    inputs:
-      force_notify:
-        description: "強制通知（シグナル未発動でも LINE に送信）"
-        type: boolean
-        default: false
 
 jobs:
   detect-signal:
@@ -31,11 +26,6 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: シグナル検出・通知実行
-        run: |
-          ARGS=""
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.force_notify }}" = "true" ]; then
-            ARGS="--force-notify"
-          fi
-          python topix_signal.py $ARGS
+        run: python topix_signal.py
         env:
-          LINE_NOTIFY_TOKEN: ${{ secrets.LINE_NOTIFY_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
