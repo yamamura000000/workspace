@@ -10,7 +10,7 @@ import os
 import sys
 import argparse
 import io
-from datetime import date, datetime
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -26,6 +26,7 @@ DRAWDOWN_THRESHOLD = -0.15   # 急落判定: 高値から安値が -15% 以上
 SIGNAL_THRESHOLD   = 0.20    # シグナル発動: 急落銘柄が全体の 20% 以上
 LOOKBACK_PERIOD    = "5d"    # 直近5営業日
 MAX_TICKERS        = 800     # ウエイト上位銘柄数（yfinance負荷軽減）
+DAILY_SUMMARY_HOUR = 15      # この時刻(JST)以降の実行は消灯時も通知する
 
 # JPX TOPIX構成銘柄リスト (Excel)
 JPX_TOPIX_URL = (
@@ -198,14 +199,15 @@ def send_discord(message: str) -> None:
         print(f"[ERROR] Discord 通知送信失敗: {e}", file=sys.stderr)
 
 
-def build_message(result: dict, today: date) -> str:
+def build_message(result: dict, now: datetime) -> str:
     """通知メッセージを組み立てる。"""
     pct = result["ratio"] * 100
     flag = "🔴" if result["signal"] else "🟢"
     lines = [
         "",
         f"{flag} TOPIX急落シグナル{'【点灯】' if result['signal'] else '【消灯】'}",
-        f"日付: {today.strftime('%Y-%m-%d')}",
+        f"日時: {now.strftime('%Y-%m-%d %H:%M')} JST",
+        "※株価は約20分遅れ。取引時間中は途中経過の値",
         f"有効銘柄数: {result['total']:,}",
         f"急落銘柄数: {result['flagged']:,}（{pct:.1f}%）",
         f"判定条件: 5日高値→安値 {abs(DRAWDOWN_THRESHOLD*100):.0f}%以上下落",
@@ -222,10 +224,15 @@ def main():
         action="store_true",
         help="JPXリストをスキップし、ダミーデータでロジックのみ検証",
     )
+    parser.add_argument(
+        "--always-notify",
+        action="store_true",
+        help="シグナル消灯時も Discord に通知する（動作確認用）",
+    )
     args = parser.parse_args()
 
-    # Actions ランナーは UTC なので、日付は日本時間で取る
-    today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
+    # Actions ランナーは UTC なので、時刻は日本時間で取る
+    now = datetime.now(ZoneInfo("Asia/Tokyo"))
 
     if args.dry_run:
         print("[DRY-RUN] ダミーデータで動作確認中...")
@@ -248,8 +255,14 @@ def main():
     print(f"急落銘柄数 : {result['flagged']:,}（{pct:.1f}%）")
     print(f"シグナル   : {'点灯 🔴' if result['signal'] else '消灯 🟢'}")
 
-    # 通知（シグナル有無に関わらず常に送信）
-    message = build_message(result, today)
+    # 通知: 点灯時は常に送る。消灯時は 15:00 以降の回（その日のまとめ）か
+    # --always-notify のときだけ送る（12:00 の回は点灯時のみ）
+    is_daily_summary = now.hour >= DAILY_SUMMARY_HOUR
+    if not result["signal"] and not (is_daily_summary or args.always_notify):
+        print("\nシグナル消灯のため通知しません。")
+        return
+
+    message = build_message(result, now)
     print(f"\n送信メッセージ:{message}")
     send_discord(message)
 

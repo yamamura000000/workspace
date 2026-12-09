@@ -1,11 +1,16 @@
 name: TOPIX急落シグナル検出
 
 on:
-  # 定期実行は外部スケジューラー (cron-job.org) から平日 16:00 JST に
+  # 定期実行は外部スケジューラー (cron-job.org) から平日 12:00 / 15:00 JST に
   # GitHub API 経由で workflow_dispatch を呼んで起動する。
   # GitHub の schedule トリガーは混雑時に数時間遅れることがあるため使わない。
   # 設定手順は README.md の「定期実行の設定」を参照。
   workflow_dispatch:
+    inputs:
+      always_notify:
+        description: "消灯時も Discord に通知する（動作確認用）"
+        type: boolean
+        default: false
 
 jobs:
   detect-signal:
@@ -26,6 +31,6 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: シグナル検出・通知実行
-        run: python topix_signal.py
+        run: python topix_signal.py ${{ inputs.always_notify && '--always-notify' || '' }}
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
