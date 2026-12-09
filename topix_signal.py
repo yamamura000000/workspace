@@ -10,7 +10,8 @@ import os
 import sys
 import argparse
 import io
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import requests
@@ -223,7 +224,8 @@ def main():
     )
     args = parser.parse_args()
 
-    today = date.today()
+    # Actions ランナーは UTC なので、日付は日本時間で取る
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
 
     if args.dry_run:
         print("[DRY-RUN] ダミーデータで動作確認中...")

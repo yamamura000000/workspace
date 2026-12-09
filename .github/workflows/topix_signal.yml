@@ -1,10 +1,10 @@
 name: TOPIX急落シグナル検出
 
 on:
-  schedule:
-    # 毎営業日 16:00 JST (= 07:00 UTC) に実行
-    # 東京市場クローズ (15:30 JST) の30分後
-    - cron: "0 7 * * 1-5"
+  # 定期実行は外部スケジューラー (cron-job.org) から平日 16:00 JST に
+  # GitHub API 経由で workflow_dispatch を呼んで起動する。
+  # GitHub の schedule トリガーは混雑時に数時間遅れることがあるため使わない。
+  # 設定手順は README.md の「定期実行の設定」を参照。
   workflow_dispatch:
 
 jobs:
@@ -14,10 +14,10 @@ jobs:
 
     steps:
       - name: リポジトリをチェックアウト
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Python 3.12 セットアップ
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: "pip"
